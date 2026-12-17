@@ -423,6 +423,27 @@ static void wm_file_read_setup_wm_use_new(bContext *C,
         old_wm, wm, old_wm->windows.first(), wm->windows.first());
   }
 
+#ifdef __ANDROID__
+  /* Touch: drop the top bar and status bar the file brought with it.
+   *
+   * Global areas are written into the .blend per window (see wm.cc,
+   * BKE_screen_area_map_blend_write), so "Load UI" restores the ones from whatever machine
+   * saved the file. A bar laid out on a desktop does not fit this port's menu scale and
+   * folded top bar: on a Galaxy Z Fold 6 the top bar landed under the system status bar,
+   * out of reach, with a black strip between it and the editors -- leaving no way to get
+   * to File > Save. Opening the same file with Load UI off was fine.
+   *
+   * The bars hold no per-file state worth keeping (the status bar's collapsed flag lives on
+   * the screen, not here), so free them and let ED_screens_init(), which WM_check() runs
+   * for every file read because init_flag was cleared above, rebuild both with
+   * ED_screen_global_areas_refresh() exactly as it does at launch. The file's own editor
+   * layout is untouched. These windows were only just read and have never been
+   * initialized, so there are no region handlers or draw buffers to release first. */
+  for (wmWindow &win : wm->windows) {
+    BKE_screen_area_map_free(&win.global_areas);
+  }
+#endif
+
   wm_setup_data->old_wm = nullptr;
   wm_close_and_free(C, old_wm);
   /* Don't handle user counts as this is only ever called once #G_MAIN has already been freed via
